@@ -74,7 +74,7 @@ class PBSGTriageState:
     latest_answer_classification: str | None = None
     contradiction_signals: list[str] = field(default_factory=list)
     active_monitors: dict[str, bool] = field(
-        default_factory=lambda: {"urgent": False, "vulnerable": False, "representation": False}
+        default_factory=lambda: {"representation": False}
     )
     repair_required: bool = False
     escalation_required: bool = False
@@ -204,12 +204,6 @@ QUESTION_FACT_MAP = {
     ("GEN3-T04", "Q2"): "applicant.help_type_requested",
     ("GEN3-T04", "Q3"): "applicant.lab_application_status",
     ("GEN3-T04", "Q4"): "applicant.means_status",
-    ("GEN3-T06", "Q1"): "matter.urgent_risk_type",
-    ("GEN3-T06", "Q2"): "matter.immediate_safety",
-    ("GEN3-T06", "Q3"): "matter.urgent_deprivation",
-    ("GEN3-T06", "Q4"): "matter.deadline_within_14_days",
-    ("GEN3-T06", "Q5"): "matter.legal_matter_remains",
-    ("GEN3-T13", "Q1"): "applicant.vulnerability_status",
 }
 
 
@@ -248,8 +242,6 @@ PBSG_STREAM_DISPLAY_NAMES = {
     "GEN3-T02": "Criminal Legal Aid Stream",
     "GEN3-T03": "Family and Matrimonial Stream",
     "GEN3-T04": "Civil and Guidance Stream",
-    "GEN3-T06": "Urgent Support Stream",
-    "GEN3-T13": "Vulnerability Support Stream",
 }
 CAPITAL_OFFENCE_PATTERN = re.compile(
     r"\b(murder|capital offence|capital offense|death penalty|punishable with death)\b",
@@ -284,14 +276,6 @@ TOPIC_SIGNAL_RULES = [
     ("GEN3-T02", re.compile(r"\b(criminal|charged|charge|police|arrest|offence|offense)\b", flags=re.IGNORECASE)),
     ("GEN3-T03", re.compile(r"\b(divorce|custody|maintenance|matrimonial|family violence|ppo)\b", flags=re.IGNORECASE)),
     ("GEN3-T04", re.compile(r"\b(employment|landlord|tenant|contract|estate|probate|civil|debt)\b", flags=re.IGNORECASE)),
-    (
-        "GEN3-T06",
-        re.compile(
-            r"\b(urgent|in danger|unsafe|violence|homeless|no shelter|deadline|court tomorrow|hearing tomorrow|filing deadline)\b",
-            flags=re.IGNORECASE,
-        ),
-    ),
-    ("GEN3-T13", re.compile(r"\b(vulnerable|elderly|minor|disabled|language barrier|social worker)\b", flags=re.IGNORECASE)),
 ]
 MONTH_LOOKUP = {
     "jan": 1,
@@ -332,22 +316,10 @@ INITIAL_TOPIC_PATTERNS = {
         r"\b(employment|employer|salary|wages?|dismissal|fired|landlord|tenant|contract|estate|probate|civil|debt)\b",
         flags=re.IGNORECASE,
     ),
-    "GEN3-T06": re.compile(
-        r"\b(urgent|immediate threat|in danger|unsafe|homeless|no shelter|deadline|court tomorrow|hearing tomorrow|filing deadline|pass expiring)\b",
-        flags=re.IGNORECASE,
-    ),
-    "GEN3-T13": re.compile(
-        r"\b(vulnerable|elderly|minor|under 18|disabled|disability|language barrier|interpreter|social worker|fsc|confused)\b",
-        flags=re.IGNORECASE,
-    ),
 }
-GEN3_T13_PRIMARY_PATTERN = re.compile(
-    r"\b(vulnerable applicant|assess (?:this )?vulnerab|adapt my response|handle (?:a )?vulnerable|elderly and confused|speaks very little english|under 18|minor)\b",
-    flags=re.IGNORECASE,
-)
 SUBSTANTIVE_FACT_PATTERN = re.compile(
     r"\b(applicant|charged|charge|court|divorce|custody|maintenance|employer|salary|landlord|tenant|debt|"
-    r"estate|probate|criminal|police|arrest|urgent|deadline|vulnerable|elderly|minor|disabled|social worker)\b",
+    r"estate|probate|criminal|police|arrest|deadline|elderly|minor|disabled|social worker)\b",
     flags=re.IGNORECASE,
 )
 BARE_START_PATTERN = re.compile(
@@ -2237,44 +2209,26 @@ def detect_contradiction_signals(answered_lines: list[str], latest_user_query: s
 
 
 def monitor_flags(text: str) -> dict[str, bool]:
-    has_deadline_within_14_days = deadline_branch_key_from_text(text) == "if_yes"
     return {
-        "urgent": bool(URGENT_PATTERN.search(text)) or has_deadline_within_14_days,
-        "vulnerable": bool(VULNERABLE_PATTERN.search(text)),
         "representation": bool(REPRESENTED_PATTERN.search(text)),
     }
 
 
 def concurrent_monitors_from_flags(flags: dict[str, bool]) -> list[str]:
     monitors: list[str] = []
-    if flags.get("urgent"):
-        monitors.append("urgency")
-        monitors.append("safety")
-    if flags.get("vulnerable"):
-        monitors.append("vulnerability")
     if flags.get("representation"):
         monitors.append("representation conflict")
     return monitors
 
 
 def triggered_overlays_from_flags(flags: dict[str, bool]) -> list[str]:
-    overlays: list[str] = []
-    if flags.get("urgent"):
-        overlays.append("GEN3-T06")
-    if flags.get("vulnerable"):
-        overlays.append("GEN3-T13")
-    return overlays
+    del flags
+    return []
 
 
 def initial_topic_overlays(text: str, primary_entry_id: str, entries: dict[str, dict[str, Any]]) -> list[str]:
-    overlays: list[str] = []
-    flags = monitor_flags(text)
-    has_deadline_within_14_days = deadline_branch_key_from_text(text) == "if_yes"
-    if (flags.get("urgent") or has_deadline_within_14_days) and primary_entry_id != "GEN3-T06" and "GEN3-T06" in entries:
-        overlays.append("GEN3-T06")
-    if flags.get("vulnerable") and primary_entry_id != "GEN3-T13" and "GEN3-T13" in entries:
-        overlays.append("GEN3-T13")
-    return overlays
+    del text, primary_entry_id, entries
+    return []
 
 
 def topic_metadata_text(entry: dict[str, Any]) -> str:
@@ -2305,21 +2259,12 @@ PRIMARY_TOPIC_PRIORITY = {
     "GEN3-T02": 20,
     "GEN3-T03": 30,
     "GEN3-T04": 40,
-    "GEN3-T06": 50,
-    "GEN3-T13": 60,
     "GEN3-T01": 90,
 }
 
 
 def topic_candidate_type(entry_id: str, text: str) -> str:
-    if entry_id == "GEN3-T06":
-        return "monitor" if any(
-            INITIAL_TOPIC_PATTERNS[candidate].search(text)
-            for candidate in ("GEN3-T02", "GEN3-T03", "GEN3-T04")
-            if candidate in INITIAL_TOPIC_PATTERNS
-        ) else "primary_topic"
-    if entry_id == "GEN3-T13" and not GEN3_T13_PRIMARY_PATTERN.search(text):
-        return "monitor"
+    del entry_id, text
     return "primary_topic"
 
 
@@ -2341,10 +2286,6 @@ def initial_topic_candidates(
             evidence = match.group(0)
             matched_facts.append(match.group(0))
         candidate_type = topic_candidate_type(entry_id, normalized)
-        if entry_id == "GEN3-T13" and match and candidate_type == "monitor":
-            score -= 0.45
-        if entry_id == "GEN3-T06" and match and candidate_type == "monitor":
-            score -= 0.35
         if score > 0:
             candidates.append(
                 PBSGTopicCandidate(
@@ -2401,45 +2342,6 @@ def substantive_initial_candidates(
     ]
 
 
-def has_dire_urgent_signal(text: str) -> bool:
-    normalized = text.lower()
-    return bool(
-        re.search(
-            r"\b(immediate threat|in danger|unsafe right now|not safe right now|self[- ]?harm|suicid|"
-            r"medical emergency|police custody|detention|detained|deport(?:ed|ation)?|removal tonight|"
-            r"no safe place tonight|no shelter tonight|nowhere safe tonight|no food|no money for basic needs)\b",
-            normalized,
-        )
-    )
-
-
-def has_severe_vulnerability_signal(text: str) -> bool:
-    normalized = text.lower()
-    return bool(
-        re.search(
-            r"\b(minor|under 18|child is calling|caregiver abuse|helper appears to control|control the conversation|"
-            r"serious confusion|severely confused|cannot communicate|cannot decide|coercive control)\b",
-            normalized,
-        )
-    )
-
-
-def should_prioritize_urgent_first_turn(text: str, substantive_candidates: list[PBSGTopicCandidate]) -> bool:
-    if has_dire_urgent_signal(text):
-        return True
-    if substantive_candidates:
-        return False
-    return deadline_branch_key_from_text(text) == "if_yes"
-
-
-def should_prioritize_vulnerability_first_turn(text: str, substantive_candidates: list[PBSGTopicCandidate]) -> bool:
-    if has_severe_vulnerability_signal(text):
-        return True
-    if substantive_candidates:
-        return False
-    return bool(GEN3_T13_PRIMARY_PATTERN.search(text))
-
-
 def resolve_initial_topics(
     entries: dict[str, dict[str, Any]],
     latest_user_query: str,
@@ -2448,27 +2350,12 @@ def resolve_initial_topics(
         return None
     fallback_entry_id = "GEN3-T01" if "GEN3-T01" in entries else sorted(entries)[0]
     normalized = re.sub(r"\s+", " ", latest_user_query).strip()
-    fallback_overlays = initial_topic_overlays(normalized, fallback_entry_id, entries)
     if not normalized or BARE_START_PATTERN.match(normalized) or not SUBSTANTIVE_FACT_PATTERN.search(normalized):
-        if "GEN3-T06" in fallback_overlays and should_prioritize_urgent_first_turn(normalized, []):
-            return PBSGTopicResolution(
-                entry_id="GEN3-T06",
-                confidence=0.8,
-                reason="dire urgent signal detected on first turn",
-                overlays=[],
-            )
-        if "GEN3-T13" in fallback_overlays and should_prioritize_vulnerability_first_turn(normalized, []):
-            return PBSGTopicResolution(
-                entry_id="GEN3-T13",
-                confidence=0.75,
-                reason="severe vulnerability signal detected on first turn",
-                overlays=[],
-            )
         return PBSGTopicResolution(
             entry_id=fallback_entry_id,
             confidence=0.55,
             reason="defaulted to first-contact triage because no clear specialty facts were present",
-            overlays=fallback_overlays,
+            overlays=[],
         )
 
     candidates = initial_topic_candidates(entries, latest_user_query)
@@ -2482,43 +2369,12 @@ def resolve_initial_topics(
             entry_id=fallback_entry_id,
             confidence=0.55,
             reason="defaulted to first-contact triage because no Golden Set topic matched confidently",
-            overlays=initial_topic_overlays(normalized, fallback_entry_id, entries),
+            overlays=[],
             candidates=candidates,
         )
 
     substantive_candidates = substantive_initial_candidates(primary_candidates, entries)
-    overlays = initial_topic_overlays(normalized, fallback_entry_id, entries)
-    has_urgent = "GEN3-T06" in overlays
-    has_vulnerability = "GEN3-T13" in overlays
-
-    if has_urgent and should_prioritize_urgent_first_turn(normalized, substantive_candidates):
-        return PBSGTopicResolution(
-            entry_id="GEN3-T06",
-            confidence=max(candidate.confidence for candidate in primary_candidates),
-            reason="dire urgent signal detected on first turn",
-            queued_topics=[
-                PBSGQueuedTopic(entry_id=candidate.entry_id, evidence=candidate.evidence, confidence=candidate.confidence)
-                for candidate in substantive_candidates
-            ],
-            candidates=candidates,
-        )
-
-    if has_vulnerability and should_prioritize_vulnerability_first_turn(normalized, substantive_candidates):
-        return PBSGTopicResolution(
-            entry_id="GEN3-T13",
-            confidence=max(candidate.confidence for candidate in primary_candidates),
-            reason="severe vulnerability signal detected on first turn",
-            queued_topics=[
-                PBSGQueuedTopic(entry_id=candidate.entry_id, evidence=candidate.evidence, confidence=candidate.confidence)
-                for candidate in substantive_candidates
-            ],
-            candidates=candidates,
-        )
-
     if substantive_candidates and "GEN3-T01" in entries:
-        filtered_overlays = [
-            overlay for overlay in overlays if overlay in {"GEN3-T06", "GEN3-T13"}
-        ]
         reason = substantive_candidates[0].evidence
         if len(substantive_candidates) > 1:
             reason = f"multi-topic match: {substantive_candidates[0].evidence}"
@@ -2526,56 +2382,11 @@ def resolve_initial_topics(
             entry_id="GEN3-T01",
             confidence=substantive_candidates[0].confidence,
             reason=reason,
-            overlays=filtered_overlays,
+            overlays=[],
             queued_topics=[
                 PBSGQueuedTopic(entry_id=candidate.entry_id, evidence=candidate.evidence, confidence=candidate.confidence)
                 for candidate in substantive_candidates
             ],
-            candidates=candidates,
-        )
-
-    if has_vulnerability and not substantive_candidates and "GEN3-T13" in entries:
-        return PBSGTopicResolution(
-            entry_id="GEN3-T13",
-            confidence=max(candidate.confidence for candidate in primary_candidates),
-            reason="vulnerability handling is the clearest first-turn issue",
-            overlays=[overlay for overlay in overlays if overlay != "GEN3-T13"],
-            candidates=candidates,
-        )
-
-    if has_urgent and not substantive_candidates and "GEN3-T06" in entries and should_prioritize_urgent_first_turn(normalized, []):
-        return PBSGTopicResolution(
-            entry_id="GEN3-T06",
-            confidence=max(candidate.confidence for candidate in primary_candidates),
-            reason="urgent handling is the clearest first-turn issue",
-            overlays=[overlay for overlay in overlays if overlay != "GEN3-T06"],
-            candidates=candidates,
-        )
-
-    if has_vulnerability and not substantive_candidates and "GEN3-T06" in entries and "GEN3-T06" in overlays and has_dire_urgent_signal(normalized):
-        return PBSGTopicResolution(
-            entry_id="GEN3-T06",
-            confidence=max(candidate.confidence for candidate in primary_candidates),
-            reason="urgent safety or basic-needs concern overrides vulnerability-first handling",
-            overlays=["GEN3-T13"],
-            candidates=candidates,
-        )
-
-    if has_urgent and not substantive_candidates and fallback_entry_id == "GEN3-T01":
-        return PBSGTopicResolution(
-            entry_id=fallback_entry_id,
-            confidence=0.6,
-            reason="defaulted to first-contact triage while noting an urgent overlay",
-            overlays=overlays,
-            candidates=candidates,
-        )
-
-    if has_vulnerability and not substantive_candidates and fallback_entry_id == "GEN3-T01":
-        return PBSGTopicResolution(
-            entry_id=fallback_entry_id,
-            confidence=0.6,
-            reason="defaulted to first-contact triage while noting a vulnerability overlay",
-            overlays=overlays,
             candidates=candidates,
         )
 
@@ -2590,7 +2401,6 @@ def resolve_initial_topics(
             candidates=candidates,
         )
 
-
     queued_topics = queued_topics_from_candidates(primary_candidates, best_candidate.entry_id, entries)
     reason = best_candidate.evidence
     if queued_topics:
@@ -2599,7 +2409,7 @@ def resolve_initial_topics(
         entry_id=best_candidate.entry_id,
         confidence=best_candidate.confidence,
         reason=reason,
-        overlays=initial_topic_overlays(normalized, best_candidate.entry_id, entries),
+        overlays=[],
         queued_topics=queued_topics,
         candidates=candidates,
     )
@@ -2795,16 +2605,8 @@ def build_triage_state(
         for workflow_id in topic_workflows
         if workflow_id != active_workflow and workflow_id not in completed_workflows
     ]
-    parent_workflow = selected_entry_id if pending_entry_id == "GEN3-T06" and selected_entry_id != "GEN3-T06" else None
-    if not parent_workflow and pending_entry_id == "GEN3-T06":
-        resume_matches = re.findall(
-            r"After this urgent path:\s*resume\s+(GEN3-[A-Z0-9-]+)\s+(Q\d+[A-Z]?)",
-            conversation_text,
-            flags=re.IGNORECASE,
-        )
-        if resume_matches:
-            parent_workflow = resume_matches[-1][0].upper()
-    resume_question_id = {"GEN3-T02": "Q3", "GEN3-T03": "Q2"}.get(parent_workflow or "")
+    parent_workflow = None
+    resume_question_id = None
     is_terminal_route = bool(assistant_content and "**Routing Recommendation:**" in assistant_content and selected_entry_id)
     is_queued_topic_hold = bool(assistant_content and "**Queued topic ready:**" in assistant_content and queued_workflows)
     routing_completion_status = "not_started"
@@ -3331,18 +3133,6 @@ def parse_transition_outcome(
             resume_question_id=resume_match.group(1).upper() if resume_match else None,
         )
 
-    if entry_id == "GEN3-T06" and route_label == "Route D" and re.search(r"\bReturn to\s+GEN3-T01\b", route_context, flags=re.IGNORECASE):
-        return PBSGTransition(
-            entry_id=entry_id,
-            question_id=question_id,
-            branch_key=branch_key,
-            outcome=outcome,
-            transition_type="handoff_entry",
-            target_entry_id="GEN3-T01",
-            target_question_id="Q1",
-            route_label=route_label,
-        )
-
     if route_label:
         return PBSGTransition(
             entry_id=entry_id,
@@ -3441,43 +3231,6 @@ def gen3_t13_cues(text: str) -> set[str]:
     return cues
 
 
-def resolve_gen3_t13_cue_transition(latest_user_query: str, question_id: str | None = None) -> PBSGTransition | None:
-    cues = gen3_t13_cues(latest_user_query)
-    question = question_id or "Q1"
-    if {"active_safety", "basic_needs"} & cues:
-        return PBSGTransition(
-            entry_id="GEN3-T13",
-            question_id=question,
-            branch_key="cue_urgent",
-            outcome="Cross-reference GEN3-T06 for urgent safety or basic needs assessment.",
-            transition_type="cross_reference",
-            target_entry_id="GEN3-T06",
-            target_question_id="Q1",
-        )
-    if "minor" in cues:
-        route_label = "Route B"
-        outcome = "Route B (Minor — Special Handling)"
-    elif len(cues - {"unclear"}) >= 2:
-        route_label = "Route A"
-        outcome = "Route A (High-Vulnerability — Escalate + Community Law Centre)"
-    elif len(cues - {"unclear"}) == 1:
-        route_label = "Route C"
-        outcome = "Route C (Low-Vulnerability — Standard Triage with Adaptations)"
-    elif "unclear" in cues and cues - {"unclear"}:
-        route_label = "Route A"
-        outcome = "Route A (Escalate to PBSG Staff for professional assessment)"
-    else:
-        return None
-    return PBSGTransition(
-        entry_id="GEN3-T13",
-        question_id=question,
-        branch_key=f"cue_{route_label.lower().replace(' ', '_')}",
-        outcome=outcome,
-        transition_type="terminal_route",
-        route_label=route_label,
-    )
-
-
 def resolve_expected_transition(
     entries: dict[str, dict[str, Any]],
     state: PBSGTriageState,
@@ -3485,8 +3238,6 @@ def resolve_expected_transition(
 ) -> PBSGTransition | None:
     if state.mode != "FAST_ROUTING" or not state.pending_entry_id or not state.current_question_id:
         return None
-    if state.pending_entry_id == "GEN3-T13":
-        return resolve_gen3_t13_cue_transition(latest_user_query, state.current_question_id)
     entry = entries.get(state.pending_entry_id)
     branching_logic = entry.get("branching_logic") if entry else None
     question_node = branching_logic.get(state.current_question_id) if isinstance(branching_logic, dict) else None
@@ -3657,7 +3408,7 @@ def safe_escalation_response(content: str | None, entries: dict[str, dict[str, A
             '> **"I need to check this with PBSG Staff before going further. Let me take down your details and have PBSG Staff follow up."**',
             "",
             "**Next steps for you (the intern):**",
-            "- Take down the applicant's full name, contact number, email if any, brief matter description, and any urgency or vulnerability factors noted.",
+            "- Take down the applicant's full name, contact number, email if any, brief matter description, and any important supporting factors noted.",
             "- Email the information to PBSG Staff on the same day. Do not attempt to advise further.",
         ]
     )
@@ -3702,8 +3453,8 @@ class PBSGRoutingEngine:
             queued_workflows=[topic.entry_id for topic in resolution.queued_topics],
             current_question_id="Q1",
             pending_entry_id=resolution.entry_id,
-            concurrent_monitors=concurrent_monitors_from_flags(monitor_flags(latest_user_query)),
-            triggered_overlays=resolution.overlays,
+            concurrent_monitors=[],
+            triggered_overlays=[],
             fact_ledger=initial_facts,
             routing_completion_status="in_progress",
         )
@@ -3749,13 +3500,6 @@ class PBSGRoutingEngine:
             state.fact_ledger = synthesize_means_status_facts(
                 self.entries, merge_fact_ledger([*state.fact_ledger, *extracted_facts])
             )
-        if state.pending_entry_id == "GEN3-T13":
-            transition = resolve_gen3_t13_cue_transition(latest_user_query, state.current_question_id)
-            if transition:
-                content = self.render_transition(transition)
-                if not content:
-                    return None
-                return PBSGDeterministicResult(content=content, state=state, transition=transition, entries=self.entries)
         transition = self.resolve_transition_from_branch(state, branch_key_override)
         if not transition:
             transition = resolve_expected_transition(self.entries, state, latest_user_query)
@@ -3763,7 +3507,6 @@ class PBSGRoutingEngine:
             transition = self.resolve_fact_transition(state, state.pending_entry_id, state.current_question_id)
         if not transition:
             return None
-        transition = self.resume_parent_after_nested_urgent(state, transition)
         transition = self.resolve_handoff_carryover(state, transition)
         transition = self.advance_transition_through_known_facts(state, transition)
         content = self.render_transition(transition)
@@ -3851,7 +3594,7 @@ class PBSGRoutingEngine:
             if not fact_transition:
                 break
             self.record_transition_fact(state, fact_transition)
-            current = self.resume_parent_after_nested_urgent(state, fact_transition)
+            current = fact_transition
             if current.transition_type in {"terminal_route", "nested_stream", "clarification"}:
                 break
         if (
@@ -4082,32 +3825,15 @@ class PBSGRoutingEngine:
                 branch_key,
                 outcome,
             )
-        return self.resume_parent_after_nested_urgent(state, transition)
+        return transition
 
     def resume_parent_after_nested_urgent(
         self,
         state: PBSGTriageState,
         transition: PBSGTransition,
     ) -> PBSGTransition:
-        parent_resume = {"GEN3-T02": "Q3", "GEN3-T03": "Q2"}
-        if state.workflow_id not in parent_resume:
-            return transition
-        if state.pending_entry_id != "GEN3-T06" and transition.entry_id != "GEN3-T06":
-            return transition
-        if transition.transition_type not in {"terminal_route", "handoff_entry", "concurrent_route_question"} or not transition.route_label:
-            return transition
-        return PBSGTransition(
-            entry_id=transition.entry_id,
-            question_id=transition.question_id,
-            branch_key=transition.branch_key,
-            outcome=transition.outcome,
-            transition_type="concurrent_route_question",
-            target_entry_id=state.workflow_id,
-            target_question_id=parent_resume[state.workflow_id],
-            route_label=transition.route_label,
-            resume_entry_id=state.workflow_id,
-            resume_question_id=parent_resume[state.workflow_id],
-        )
+        del state
+        return transition
 
     def render_transition(self, transition: PBSGTransition) -> str | None:
         if transition.transition_type == "nested_stream":
@@ -4197,14 +3923,14 @@ class PBSGRoutingEngine:
         lines.extend(
             [
                 "",
-                f"<!-- **Active stream:** {transition.target_entry_id} urgent concurrent path -->",
+                f"<!-- **Active stream:** {transition.target_entry_id} related pathway -->",
                 f"<!-- Now checking: {transition.target_entry_id} {transition.target_question_id} -->",
-                f"<!-- After this urgent path: resume {transition.resume_entry_id} {transition.resume_question_id} -->",
+                f"<!-- After this pathway: resume {transition.resume_entry_id} {transition.resume_question_id} -->",
                 f"**Active stream:** {active_stream_label}",
                 "",
                 "**Why this stream is triggered:**",
                 "",
-                f"- The applicant's answer means we should check urgent needs before continuing the main triage.",
+                f"- The applicant's answer means we should check this related pathway before continuing the main triage.",
             ]
         )
         lines.extend(
@@ -4226,9 +3952,9 @@ class PBSGRoutingEngine:
                 "Triage progress:",
                 "",
                 f"<!-- {transition.question_id} = {label_from_branch_key(transition.branch_key)} -->",
-                "- Urgency needs to be checked before returning to the main stream.",
+                "- This related pathway needs to be checked before returning to the main stream.",
                 f"- Current step: {short_question_label(self.entries, transition.target_entry_id, transition.target_question_id)}.",
-                f"- After this urgent path, resume the {resume_label}.",
+                f"- After this pathway, resume the {resume_label}.",
                 "",
                 "Type the applicant's answer here and I will determine the next question or route.",
             ]
@@ -4236,12 +3962,7 @@ class PBSGRoutingEngine:
         return "\n".join(lines)
 
     def nested_stream_bridge_script(self, transition: PBSGTransition) -> str:
-        if transition.target_entry_id == "GEN3-T06":
-            if transition.entry_id == "GEN3-T03":
-                return "Your family matter may also involve urgency, such as violence or a deadline. I need to check the urgent issue first, then I will continue the family legal aid questions after that."
-            if transition.entry_id == "GEN3-T02":
-                return "Your criminal matter may also have an urgent deadline or safety concern. I need to check the urgent issue first, then I will continue the criminal legal aid questions after that."
-            return "I need to check the urgent issue first, then I will continue the main triage questions after that."
+        del transition
         return "I need to check this related pathway first, then I will continue the main triage questions after that."
 
     def render_question_transition(self, transition: PBSGTransition) -> str | None:
@@ -4258,14 +3979,14 @@ class PBSGRoutingEngine:
             structured_route = structured_route_from_entry(self.entries.get(transition.entry_id), transition.route_label)
             if transition.resume_entry_id:
                 route_note = (
-                    "We need to check the urgent issue before continuing the main workflow. "
-                    f"After this urgent check, resume the {stream_display_name(self.entries, transition.resume_entry_id)}."
+                    "We need to check this related pathway before continuing the main workflow. "
+                    f"After this check, resume the {stream_display_name(self.entries, transition.resume_entry_id)}."
                 )
             elif structured_route and structured_route.script:
                 route_note = structured_route.script
             else:
                 route_note = transition.outcome
-            lines.extend(["", "**Urgent handling note:**", "", f"- {route_note}"])
+            lines.extend(["", "**Routing note:**", "", f"- {route_note}"])
             if structured_route and structured_route.intern_steps:
                 lines.extend(["", "**Intern steps:**", *[f"- {step}" for step in structured_route.intern_steps[:2]]])
             if structured_route and structured_route.caveats:

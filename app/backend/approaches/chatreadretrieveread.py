@@ -59,8 +59,6 @@ from pbsg_triage_state import (
     resolve_expected_transition,
     resolve_initial_topic,
     safe_escalation_response,
-    should_prioritize_urgent_first_turn,
-    should_prioritize_vulnerability_first_turn,
     validate_response_transition,
     validate_response_questions,
 )
@@ -548,8 +546,6 @@ PBSG_GLOSSARY_ANSWERS = {
     "pdo": "PDO is the Public Defender’s Office, the government criminal legal aid office for eligible low-income Singapore Citizens or PRs facing non-capital criminal charges.",
     "lab": "LAB is the Legal Aid Bureau, the government legal aid office for eligible Singapore Citizens or PRs facing civil or family proceedings.",
     "fjss": "FJSS refers to Family Justice Support Scheme pathways for eligible matrimonial and family matters.",
-    "urgent_issue": "An urgent issue usually means immediate safety risk, basic-needs or child-welfare crisis, or a concrete legal deadline within 14 days.",
-    "vulnerable_applicant": "A vulnerable applicant is someone who may need adapted handling because of factors like age, disability, language barriers, distress, confusion, or inability to self-help safely.",
     "pchi": "PCHI means per capita household income. PCHI means total monthly household income divided by household members, including the applicant and all dependants.",
 }
 PBSG_GENERAL_ENQUIRY_FAQS = {
@@ -598,9 +594,9 @@ PBSG_GENERAL_ENQUIRY_FAQS = {
         "answer": (
             "The approved triage content points applicants to different PBSG-related pathways depending on the matter: "
             "legal guidance or legal clinics, criminal legal aid triage, family/matrimonial triage, civil guidance, "
-            "urgent handling, and escalation to PBSG Staff when the facts are too complex or sensitive for standard routing."
+            "and escalation to PBSG Staff when the facts are too complex or sensitive for standard routing."
         ),
-        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04", "GEN3-T06", "GEN3-T13"],
+        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04"],
     },
     "triage_route": {
         "patterns": [
@@ -620,7 +616,7 @@ PBSG_GENERAL_ENQUIRY_FAQS = {
             "what they need to know, access steps, documents to prepare, intern next steps, and caveats where those details "
             "exist in the source route."
         ),
-        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04", "GEN3-T06", "GEN3-T13"],
+        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04"],
     },
     "triage_stream": {
         "patterns": [
@@ -633,17 +629,14 @@ PBSG_GENERAL_ENQUIRY_FAQS = {
             r"\bfamily stream\b",
             r"\bmatrimonial stream\b",
             r"\bcivil stream\b",
-            r"\burgent stream\b",
-            r"\bvulnerable applicant stream\b",
             r"\bstreaming\b",
         ],
         "answer": (
             "In this chatbot, a stream or workstream means the active triage workflow, not video or audio streaming. "
             "Common streams in the approved Golden Set include first contact, criminal legal aid, family/matrimonial, "
-            "civil and guidance, urgent matters, and vulnerable-applicant handling. Once a legal stream is selected, the "
-            "deterministic routing engine follows that stream's questions and branching logic."
+            "and civil and guidance. Once a legal stream is selected, the deterministic routing engine follows that stream's questions and branching logic."
         ),
-        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04", "GEN3-T06", "GEN3-T13"],
+        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04"],
     },
     "triage_process": {
         "patterns": [
@@ -661,7 +654,7 @@ PBSG_GENERAL_ENQUIRY_FAQS = {
             "represented, citizenship or residency, prior applications to agencies such as LAB or PDO, means information, "
             "and whether staff escalation is needed. Route outcomes should come from the deterministic workflow, not an LLM guess."
         ),
-        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04", "GEN3-T06", "GEN3-T13"],
+        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04"],
     },
     "staff_escalation": {
         "patterns": [
@@ -674,11 +667,11 @@ PBSG_GENERAL_ENQUIRY_FAQS = {
             r"\bfollow up\b",
         ],
         "answer": (
-            "Staff escalation is used when the facts are too complex, urgent, sensitive, unclear, or outside the standard "
+            "Staff escalation is used when the facts are too complex, sensitive, unclear, or outside the standard "
             "branching path for the intern to classify safely. The intern should record the applicant's particulars and the "
             "exact facts creating concern, then escalate to PBSG Staff according to the applicable route instructions."
         ),
-        "source_ids": ["GEN3-T04", "GEN3-T06", "GEN3-T13"],
+        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04"],
     },
     "who_can_get_help": {
         "patterns": [
@@ -757,40 +750,9 @@ PBSG_GENERAL_ENQUIRY_FAQS = {
             "outcomes, or tell the applicant what they should do legally. They may help identify the right legal help pathway, "
             "read scheme information, take down particulars, and escalate to PBSG Staff when needed."
         ),
-        "source_ids": ["GEN3-T13"],
+        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04"],
     },
-    "urgency": {
-        "patterns": [
-            r"\bwhat counts as urgent\b",
-            r"\bwhat is an urgent (?:issue|matter)\b",
-            r"\burgent\b",
-            r"\bemergency\b",
-            r"\bimmediate\b",
-            r"\bdeadline\b",
-            r"\bcourt date\b",
-            r"\bhearing\b",
-            r"\bwithin 14 days\b",
-            r"\bunsafe\b",
-            r"\bno shelter\b",
-            r"\bno food\b",
-            r"\bself[- ]?harm\b",
-        ],
-        "answer": (
-            "Urgent handling is triggered by facts such as immediate safety risk, basic-needs or child-welfare crisis, "
-            "or a concrete legal/procedural deadline within 14 days. If those facts are present, the urgent stream should "
-            "be handled before or alongside the ordinary legal triage path."
-        ),
-        "source_ids": ["GEN3-T06"],
-    },
-    "vulnerable_applicant": {
-        "patterns": [
-            r"\bwhat counts as vulnerable\b",
-            r"\bwhat is a vulnerable applicant\b",
-            r"\bvulnerable applicant\b",
-        ],
-        "answer": PBSG_GLOSSARY_ANSWERS["vulnerable_applicant"],
-        "source_ids": ["GEN3-T13"],
-    },
+
     "counter_location": {
         "patterns": [
             r"\bstate courts help centre\b",
@@ -822,9 +784,9 @@ PBSG_GENERAL_ENQUIRY_FAQS = {
         "answer": (
             "Pro Bono SG is the organisation referenced in this triage content. The chatbot uses PBSG's structured "
             "Golden Set to help identify the right legal help pathway, such as legal clinics/guidance, criminal legal "
-            "aid pathways, family-related pathways, civil guidance, urgent handling, or staff escalation where needed."
+            "aid pathways, family-related pathways, civil guidance, or staff escalation where needed."
         ),
-        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04", "GEN3-T06"],
+        "source_ids": ["GEN3-T01", "GEN3-T02", "GEN3-T03", "GEN3-T04"],
     },
     "location": {
         "patterns": [
@@ -911,17 +873,7 @@ PBSG_QUICK_REPLY_LABELS = {
         "if_yes_lab_unable_to_assist": "Yes, LAB unable to assist",
         "if_yes_lab_able_or_not_sure": "Yes, LAB can assist or applicant is not sure",
     },
-    ("GEN3-T06", "Q1"): {
-        "if_immediate_safety_or_crisis": "Immediate safety or crisis",
-        "if_basic_needs_or_child_welfare": "Basic needs or child welfare",
-        "if_legal_or_procedural_deadline": "Legal or procedural deadline",
-        "if_no_urgent_or_only_legal_seriousness": "No urgent issue beyond legal seriousness",
-        "if_unclear_or_too_complex": "Unclear or too complex",
-    },
-    ("GEN3-T06", "Q4"): {
-        "if_yes": "Yes, deadline or court date within 14 days",
-        "if_no": "No deadline or court date within 14 days",
-    },
+
 }
 
 
@@ -2061,8 +2013,6 @@ class ChatReadRetrieveReadApproach(Approach):
         return facts, relevance, thought
 
     def should_run_context_support(self, triage_state: Any, turn_classification: PBSGTurnClassification) -> bool:
-        if triage_state.pending_entry_id in {"GEN3-T06", "GEN3-T13"}:
-            return True
         if triage_state.parent_workflow or triage_state.triggered_overlays or triage_state.concurrent_monitors:
             return True
         return turn_classification.should_call_llm
@@ -2214,8 +2164,7 @@ class ChatReadRetrieveReadApproach(Approach):
                     "Golden Set topic ids using semantic understanding, not keyword matching alone. Return compact "
                     "JSON only with keys primary_entry_id, queued_entry_ids, monitor_entry_ids, confidence, evidence. "
                     "Use only provided entry ids. Choose queued_entry_ids for separate legal issues that should be "
-                    "handled after the primary workflow. Choose monitor_entry_ids only for urgency, safety, or "
-                    "vulnerability overlays. Prioritize GEN3-T02 criminal before GEN3-T03 matrimonial/family, then "
+                    "handled after the primary workflow. Prioritize GEN3-T02 criminal before GEN3-T03 matrimonial/family, then "
                     "GEN3-T04 civil, unless first-contact gating is the only clear fit. Treat criminal/process facts "
                     "as GEN3-T02 even if the intern uses lay wording instead of legal labels. Examples include theft, "
                     "stealing, shoplifting, assault, drugs, vaping or e-vaporiser offences, being caught by law, being "
@@ -2224,10 +2173,7 @@ class ChatReadRetrieveReadApproach(Approach):
                     "from a spouse, divorce, custody, maintenance, family court, PPO, protection order, family violence, "
                     "domestic violence, or wanting to end a marriage/relationship as GEN3-T03 matrimonial/family signals. "
                     "If one narrative contains both a criminal/process issue and a matrimonial/family issue, choose "
-                    "GEN3-T02 as primary and queue GEN3-T03 unless the only criminal content is clearly irrelevant. "
-                    "Add GEN3-T06 as a monitor only when the facts indicate immediate safety risk, basic-needs risk, "
-                    "or a concrete deadline/court date within 14 days. Add GEN3-T13 as a monitor only when vulnerability "
-                    "or adapted handling is suggested. Do not choose route letters, questions, handoffs, eligibility "
+                    "GEN3-T02 as primary and queue GEN3-T03 unless the only criminal content is clearly irrelevant. "                    "Do not choose route letters, questions, handoffs, eligibility "
                     "outcomes, or final recommendations."
                 ),
             },
@@ -2283,18 +2229,7 @@ class ChatReadRetrieveReadApproach(Approach):
                     queued_topics.append(
                         PBSGQueuedTopic(entry_id=entry_id, evidence="structured topic classifier", confidence=float(confidence))
                     )
-        raw_monitors = payload.get("monitor_entry_ids")
-        overlays = list(local_resolution.overlays)
-        if isinstance(raw_monitors, list):
-            for entry_id in raw_monitors:
-                if (
-                    isinstance(entry_id, str)
-                    and entry_id in self.pbsg_golden_set_entries
-                    and entry_id != primary_entry_id
-                    and entry_id in local_resolution.overlays
-                    and entry_id not in overlays
-                ):
-                    overlays.append(entry_id)
+        overlays = []
 
         evidence = payload.get("evidence") if isinstance(payload.get("evidence"), str) else "structured topic classifier"
         evidence = evidence.strip()
@@ -2320,35 +2255,11 @@ class ChatReadRetrieveReadApproach(Approach):
                 existing.entry_id for existing in predicted_substantive_topics
             }:
                 predicted_substantive_topics.append(topic)
-
-        prioritize_urgent_first = "GEN3-T06" in overlays and should_prioritize_urgent_first_turn(
-            latest_content, predicted_substantive_topics
-        )
-        prioritize_vulnerability_first = "GEN3-T13" in overlays and should_prioritize_vulnerability_first_turn(
-            latest_content, predicted_substantive_topics
-        )
-
-        if prioritize_urgent_first:
-            effective_entry_id = "GEN3-T06"
-            effective_queued_topics = predicted_substantive_topics
-        elif prioritize_vulnerability_first:
-            effective_entry_id = "GEN3-T13"
-            effective_queued_topics = predicted_substantive_topics
-        elif predicted_substantive_topics and "GEN3-T01" in self.pbsg_golden_set_entries:
-            effective_entry_id = "GEN3-T01"
-            effective_queued_topics = predicted_substantive_topics
-        elif "GEN3-T13" in overlays and effective_entry_id == "GEN3-T13" and predicted_substantive_topics:
-            effective_entry_id = "GEN3-T01"
-            effective_queued_topics = predicted_substantive_topics
-        elif "GEN3-T06" in overlays and effective_entry_id == "GEN3-T06" and predicted_substantive_topics:
-            effective_entry_id = "GEN3-T01"
-            effective_queued_topics = predicted_substantive_topics
-
         resolution = PBSGTopicResolution(
             entry_id=effective_entry_id,
             confidence=float(confidence),
             reason=classifier_reason,
-            overlays=overlays,
+            overlays=[],
             queued_topics=effective_queued_topics,
             candidates=local_resolution.candidates,
         )
