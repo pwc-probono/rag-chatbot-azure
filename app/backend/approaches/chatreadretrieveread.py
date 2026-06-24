@@ -300,8 +300,18 @@ def build_contact_capture_prompt_response(session_state: Any, original_message: 
     content = "\n\n".join(
         [
             "**Before we begin:**",
+            "- Let a staff member handle the triaging if the enquirer:",
+            "  - Is below 18 years old.",
+            "  - Discloses that they are a victim of violence, for example facing spousal abuse or alleging sexual abuse.",
+            "  - Has a dispute with or wishes to make a complaint against a lawyer.",
+            "- Please note that we are not able to assist with:",
+            "  - Making and certifying of Lasting Power of Attorney.",
+            "  - Notarising and acting as Commissioner for Oaths.",
+            "  - Providing certified translation of documents for court use.",
+            "- Refer to FAQs for avenues of help for these matters.",
+            "- Try to get the enquirer's full name if possible.",
             "**Ask the applicant (read verbatim):**",
-            '> **"Can I take your name and phone number for follow-up? If you do not want to share your name, that is okay — a phone number alone is fine. If you do not want to share either, just let me know and we will continue."**',
+            '> **"Thank you for contacting Pro Bono SG. My name is [name]. Pro Bono SG is a charity that helps people who cannot afford legal assistance. Before we continue, may I have your name and a contact number for you, in case we get cut off? Over the course of this interaction, we will be asking for some information about your financial situation and the details of the issue you need help with, so we can assess whether we are able to assist you. We are generally only able to assist individuals who are not already legally represented on the same matter and who are seeking help with their own personal legal issue — that is, not on behalf of someone else, and not a business or commercial matter unless it is for a non-profit, charity, social enterprise, or ground-up initiative."**',
         ]
     )
     return {
