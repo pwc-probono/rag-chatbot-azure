@@ -590,8 +590,18 @@ def test_chat_quick_reply_streaming(page: Page, live_server_url: str):
             assert post_data["messages"][-1]["content"] == "Start triage"
             answer = (
                 "**Before we begin:**\n\n"
+                "- Let a staff member handle the triaging if the enquirer:\n"
+                "  - Is below 18 years old.\n"
+                "  - Discloses that they are a victim of violence, for example facing spousal abuse or alleging sexual abuse.\n"
+                "  - Has a dispute with or wishes to make a complaint against a lawyer.\n\n"
+                "- Please note that we are not able to assist with:\n"
+                "  - Making and certifying of Lasting Power of Attorney.\n"
+                "  - Notarising and acting as Commissioner for Oaths.\n"
+                "  - Providing certified translation of documents for court use.\n\n"
+                "- Refer to FAQs for avenues of help for these matters.\n\n"
+                "- Try to get the enquirer's full name if possible.\n\n"
                 "**Ask the applicant (read verbatim):**\n\n"
-                '> **"Can I take your name and phone number for follow-up? If you do not want to share your name, that is okay — a phone number alone is fine. If you do not want to share either, just let me know and we will continue."**'
+                '> **"Thank you for contacting Pro Bono SG. My name is [name]. Pro Bono SG is a charity that helps people who cannot afford legal assistance. Before we continue, may I have your name and a contact number for you, in case we get cut off? Over the course of this interaction, we will be asking for some information about your financial situation and the details of the issue you need help with, so we can assess whether we are able to assist you. We are generally only able to assist individuals who are not already legally represented on the same matter and who are seeking help with their own personal legal issue — that is, not on behalf of someone else, and not a business or commercial matter unless it is for a non-profit, charity, social enterprise, or ground-up initiative."**'
             )
             jsonl = "\n".join(
                 [
